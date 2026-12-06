@@ -48,12 +48,47 @@ function formatDate(dateStr) {
 // ------------------------------------------------------------
 // Screens
 function renderLogin() {
-  const email = createEl("input", { type: "email", placeholder: "Email", className: "input" });
-  const password = createEl("input", { type: "password", placeholder: "Password", className: "input" });
-  const btn = createEl("button", { className: "primary", onClick: () => { navigate("dashboard"); } }, "Login");
+  const emailLabel = createEl("label", { for: "login-email" }, "Email");
+  const email = createEl("input", {
+    id: "login-email",
+    type: "email",
+    placeholder: "student@university.edu",
+    className: "input",
+    autocomplete: "email"
+  });
+  const passwordLabel = createEl("label", { for: "login-password" }, "Password");
+  const password = createEl("input", {
+    id: "login-password",
+    type: "password",
+    placeholder: "Enter your password",
+    className: "input",
+    autocomplete: "current-password"
+  });
+  const btn = createEl("button", {
+    type: "submit",
+    className: "primary login-submit"
+  }, "Login");
+
+  const form = createEl("form", {
+    className: "login-form",
+    onSubmit: (e) => {
+      e.preventDefault();
+      navigate("dashboard");
+    }
+  },
+    createEl("div", { className: "form-group" }, emailLabel, email),
+    createEl("div", { className: "form-group" }, passwordLabel, password),
+    btn
+  );
+
   const container = createEl("div", { className: "login-screen" },
-    createEl("h2", {}, "Student Assignment Manager"),
-    email, password, btn
+    createEl("div", { className: "login-header" },
+      createEl("div", { className: "login-badge", "aria-hidden": "true" }, "SAM"),
+      createEl("h2", {}, "Student Assignment Manager"),
+      createEl("p", { className: "login-subtitle" }, "Track coursework, monitor upcoming deadlines, and stay organized.")
+    ),
+    form,
+    createEl("p", { className: "login-helper" }, "Demo access: click Login to open your student dashboard.")
   );
   $id("root").appendChild(container);
 }
@@ -64,32 +99,50 @@ function renderDashboard() {
   const completed = assignments.filter(a=>a.status==='Completed').length;
   const upcoming = [...assignments].sort((a,b)=>new Date(a.due)-new Date(b.due)).slice(0,3);
 
-  const header = createEl("div", { className: "header" },
-    createEl("span", {}, "Student Assignment Manager"),
-    createEl("span", {}, "Hi, Riya!")
+  const header = createEl("div", { className: "header dashboard-header" },
+    createEl("div", { className: "dashboard-welcome" },
+      createEl("h2", { className: "dashboard-title" }, "Dashboard"),
+      createEl("p", { className: "dashboard-subtitle" }, "Overview of your coursework and upcoming deadlines")
+    ),
+    createEl("span", { className: "greeting-pill" }, "Hi, Riya!")
   );
-  const metrics = createEl("div", { style: "display:flex;justify-content:space-between;margin-top:12px" },
-    createEl("div", { className: "card", style: "flex:1;margin-right:4px" },
-      createEl("div", { className: "title" }, "Total"),
-      createEl("div", {}, total)
+
+  const metrics = createEl("div", { className: "metrics-grid" },
+    createEl("div", { className: "card metric-card metric-total" },
+      createEl("div", { className: "metric-label" }, "Total Assignments"),
+      createEl("div", { className: "metric-value" }, total)
     ),
-    createEl("div", { className: "card", style: "flex:1;margin:0 4px" },
-      createEl("div", { className: "title" }, "Pending"),
-      createEl("div", {}, pending)
+    createEl("div", { className: "card metric-card metric-pending" },
+      createEl("div", { className: "metric-label" }, "Pending Assignments"),
+      createEl("div", { className: "metric-value" }, pending)
     ),
-    createEl("div", { className: "card", style: "flex:1;margin-left:4px" },
-      createEl("div", { className: "title" }, "Completed"),
-      createEl("div", {}, completed)
+    createEl("div", { className: "card metric-card metric-completed" },
+      createEl("div", { className: "metric-label" }, "Completed Assignments"),
+      createEl("div", { className: "metric-value" }, completed)
     )
   );
-  const upcomingDiv = createEl("div", { style: "margin-top:16px" },
-    createEl("h3", {}, "Upcoming Deadlines"),
-    ...upcoming.map(a =>
-      createEl("div", { className: "card", onClick: () => { selectedAssignment = a; navigate('details'); }, style: "cursor:pointer" },
-        createEl("div", { className: "title" }, a.title),
-        createEl("div", {}, `${a.subject} – ${a.due}`)
+
+  const upcomingContent = upcoming.length
+    ? createEl("div", { className: "upcoming-grid" },
+        ...upcoming.map(a => {
+          const statusClass = a.status === "Completed" ? "status-completed" : "status-pending";
+          return createEl("div", {
+            className: "card card-clickable upcoming-card",
+            onClick: () => { selectedAssignment = a; navigate('details'); }
+          },
+            createEl("div", { className: "card-header" },
+              createEl("div", { className: "card-title" }, a.title),
+              createEl("span", { className: `status-badge ${statusClass}` }, a.status)
+            ),
+            createEl("div", { className: "card-meta" }, `${a.subject} • Due ${a.due}`)
+          );
+        })
       )
-    )
+    : createEl("div", { className: "card empty-state" }, "No upcoming assignments.");
+
+  const upcomingDiv = createEl("section", { className: "dashboard-section" },
+    createEl("h3", {}, "Upcoming Deadlines"),
+    upcomingContent
   );
 
   const root = $id("root");
@@ -99,65 +152,178 @@ function renderDashboard() {
   renderBottomNav("dashboard");
 }
 
-function renderList() {
-  const container = createEl("div", {},
-    createEl("h2", {}, "Assignment List"),
-    createEl("input", { type: "text", placeholder: "Search...", className: "input", onInput: (e) => { renderListFiltered(e.target.value); } })
+function buildAssignmentListNode(list, emptyText) {
+  if (!list.length) {
+    return createEl("div", { id: "listDiv", className: "card empty-state" }, emptyText);
+  }
+  return createEl("div", { id: "listDiv", className: "assignments-grid" },
+    ...list.map(a => {
+      const statusClass = a.status === "Completed" ? "status-completed" : "status-pending";
+      return createEl("div", {
+        className: "card card-clickable assignment-card",
+        onClick: () => { selectedAssignment = a; navigate('details'); }
+      },
+        createEl("div", { className: "card-header" },
+          createEl("div", { className: "card-title" }, a.title),
+          createEl("span", { className: `status-badge ${statusClass}` }, a.status)
+        ),
+        createEl("div", { className: "card-meta" }, `${a.subject} • Due ${a.due}`)
+      );
+    })
   );
+}
+
+function renderList() {
+  const header = createEl("div", { className: "list-header" },
+    createEl("h2", { className: "list-title" }, "Assignment List"),
+    createEl("p", { className: "list-subtitle" }, "Browse, search, and manage all your coursework.")
+  );
+  const searchGroup = createEl("div", { className: "search-box" },
+    createEl("label", { for: "assignment-search", className: "sr-only" }, "Search assignments by title or subject"),
+    createEl("input", {
+      id: "assignment-search",
+      type: "search",
+      placeholder: "Search by title or subject...",
+      className: "input search-input",
+      onInput: (e) => { renderListFiltered(e.target.value); }
+    })
+  );
+  const container = createEl("div", { className: "list-top" }, header, searchGroup);
   $id("root").appendChild(container);
   renderAssignmentCards(assignments);
   renderBottomNav("list");
 }
 
 function renderListFiltered(term) {
-  const filtered = assignments.filter(a => a.title.toLowerCase().includes(term.toLowerCase()) || a.subject.toLowerCase().includes(term.toLowerCase()));
+  const normalized = term.trim().toLowerCase();
+  const filtered = assignments.filter(a =>
+    a.title.toLowerCase().includes(normalized) || a.subject.toLowerCase().includes(normalized)
+  );
+  const newDiv = buildAssignmentListNode(filtered, "No assignments match your search. Try a different title or subject.");
   const listDiv = $id("listDiv");
-  if (listDiv) listDiv.remove();
-  const newDiv = createEl("div", { id: "listDiv" }, ...filtered.map(a =>
-    createEl("div", { className: "card", onClick: () => { selectedAssignment = a; navigate('details'); }, style: "cursor:pointer" },
-      createEl("div", { className: "title" }, a.title),
-      createEl("div", {}, `${a.subject} – ${a.due}`),
-      createEl("div", {}, a.status)
-    )));
-  $id("root").appendChild(newDiv);
+  if (listDiv) {
+    listDiv.replaceWith(newDiv);
+  } else {
+    $id("root").appendChild(newDiv);
+  }
 }
 
 function renderAssignmentCards(list) {
-  const listDiv = createEl("div", { id: "listDiv" }, ...list.map(a =>
-    createEl("div", { className: "card", onClick: () => { selectedAssignment = a; navigate('details'); }, style: "cursor:pointer" },
-      createEl("div", { className: "title" }, a.title),
-      createEl("div", {}, `${a.subject} – ${a.due}`),
-      createEl("div", {}, a.status)
-    )));
+  const listDiv = buildAssignmentListNode(list, "No assignments yet. Tap + to add your first assignment.");
   $id("root").appendChild(listDiv);
   // Add button (FAB style)
-  const fab = createEl("button", { className: "fab", onClick: () => navigate('add') }, "+");
+  const fab = createEl("button", {
+    className: "fab",
+    "aria-label": "Add assignment",
+    onClick: () => navigate('add')
+  }, "+");
   $id("root").appendChild(fab);
 }
 
 function renderAdd() {
-  const title = createEl("input", { type: "text", placeholder: "Title", className: "input" });
-  const subject = createEl("input", { type: "text", placeholder: "Subject", className: "input" });
-  const due = createEl("input", { type: "date", className: "input" });
-  const desc = createEl("textarea", { placeholder: "Description", className: "input" });
-  const status = createEl("select", { className: "input" },
+  const errorBox = createEl("div", { className: "error-message", role: "alert", style: "display:none" });
+
+  const title = createEl("input", {
+    id: "add-title",
+    type: "text",
+    placeholder: "e.g., Data Structures Quiz 4",
+    className: "input"
+  });
+  const subject = createEl("input", {
+    id: "add-subject",
+    type: "text",
+    placeholder: "e.g., Computer Science",
+    className: "input"
+  });
+  const due = createEl("input", {
+    id: "add-due",
+    type: "date",
+    className: "input"
+  });
+  const status = createEl("select", { id: "add-status", className: "input" },
     createEl("option", { value: "Pending" }, "Pending"),
     createEl("option", { value: "Completed" }, "Completed")
   );
-  const saveBtn = createEl("button", { className: "primary", onClick: () => {
-    if (!title.value || !subject.value || !due.value) {
-      alert("All required fields must be filled.");
-      return;
+  const desc = createEl("textarea", {
+    id: "add-desc",
+    placeholder: "Optional notes, chapters, or submission instructions...",
+    className: "input"
+  });
+
+  [title, subject, due].forEach(field => {
+    field.addEventListener("input", () => {
+      field.classList.remove("input-error");
+      if (title.value.trim() && subject.value.trim() && due.value) {
+        errorBox.style.display = "none";
+      }
+    });
+  });
+
+  const form = createEl("form", {
+    className: "add-form",
+    novalidate: "true",
+    onSubmit: (e) => {
+      e.preventDefault();
+      const missing = [];
+      if (!title.value.trim()) { title.classList.add("input-error"); missing.push("Title"); }
+      if (!subject.value.trim()) { subject.classList.add("input-error"); missing.push("Subject"); }
+      if (!due.value) { due.classList.add("input-error"); missing.push("Due Date"); }
+
+      if (missing.length) {
+        errorBox.textContent = `Please fill in the required field(s): ${missing.join(", ")}.`;
+        errorBox.style.display = "block";
+        return;
+      }
+
+      const newAssign = {
+        id: Date.now(),
+        title: title.value.trim(),
+        subject: subject.value.trim(),
+        description: desc.value.trim(),
+        due: due.value,
+        status: status.value
+      };
+      assignments.push(newAssign);
+      navigate('list');
     }
-    const newAssign = { id: Date.now(), title: title.value, subject: subject.value, description: desc.value, due: due.value, status: status.value };
-    assignments.push(newAssign);
-    navigate('list');
-  } }, "Save");
-  const cancelBtn = createEl("button", { onClick: () => navigate('list') }, "Cancel");
-  const container = createEl("div", {},
-    createEl("h2", {}, "Add Assignment"),
-    title, subject, due, desc, status, saveBtn, cancelBtn
+  },
+    errorBox,
+    createEl("div", { className: "form-group" },
+      createEl("label", { for: "add-title" }, "Assignment Title ", createEl("span", { className: "required-mark" }, "*")),
+      title
+    ),
+    createEl("div", { className: "form-group" },
+      createEl("label", { for: "add-subject" }, "Subject ", createEl("span", { className: "required-mark" }, "*")),
+      subject
+    ),
+    createEl("div", { className: "form-row" },
+      createEl("div", { className: "form-group" },
+        createEl("label", { for: "add-due" }, "Due Date ", createEl("span", { className: "required-mark" }, "*")),
+        due
+      ),
+      createEl("div", { className: "form-group" },
+        createEl("label", { for: "add-status" }, "Status"),
+        status
+      )
+    ),
+    createEl("div", { className: "form-group" },
+      createEl("label", { for: "add-desc" }, "Description"),
+      desc
+    ),
+    createEl("div", { className: "btn-group add-actions" },
+      createEl("button", { type: "submit", className: "primary" }, "Save Assignment"),
+      createEl("button", { type: "button", className: "btn-secondary", onClick: () => navigate('list') }, "Cancel")
+    )
   );
+
+  const container = createEl("div", { className: "card add-card" },
+    createEl("div", { className: "add-header" },
+      createEl("h2", { className: "add-title" }, "Add Assignment"),
+      createEl("p", { className: "add-subtitle" }, "Create a new assignment to track its due date and completion status.")
+    ),
+    form
+  );
+
   $id("root").appendChild(container);
   renderBottomNav("add");
 }
@@ -165,58 +331,145 @@ function renderAdd() {
 function renderDetails() {
   if (!selectedAssignment) { navigate('list'); return; }
   const a = selectedAssignment;
-  const container = createEl("div", {},
-    createEl("h2", {}, a.title),
-    createEl("div", {}, `Subject: ${a.subject}`),
-    createEl("div", {}, `Due: ${a.due}`),
-    createEl("div", {}, `Status: ${a.status}`),
-    createEl("div", {}, `Description: ${a.description}`),
-    createEl("button", { onClick: () => {
-      a.status = a.status === 'Pending' ? 'Completed' : 'Pending';
-      navigate('details');
-    } }, a.status === 'Pending' ? 'Mark Completed' : 'Mark Pending'),
-    createEl("button", { onClick: () => navigate('list') }, "Back")
+  const isCompleted = a.status === "Completed";
+  const statusClass = isCompleted ? "status-completed" : "status-pending";
+
+  const container = createEl("div", { className: "card details-card" },
+    createEl("div", { className: "details-header" },
+      createEl("h2", { className: "details-title" }, a.title),
+      createEl("span", { className: `status-badge ${statusClass}` }, a.status)
+    ),
+    createEl("div", { className: "details-meta-grid" },
+      createEl("div", { className: "details-meta-item" },
+        createEl("span", { className: "details-meta-label" }, "Subject"),
+        createEl("span", { className: "details-meta-value" }, a.subject)
+      ),
+      createEl("div", { className: "details-meta-item" },
+        createEl("span", { className: "details-meta-label" }, "Due Date"),
+        createEl("span", { className: "details-meta-value" }, a.due)
+      ),
+      createEl("div", { className: "details-meta-item" },
+        createEl("span", { className: "details-meta-label" }, "Status"),
+        createEl("span", { className: "details-meta-value" }, a.status)
+      )
+    ),
+    createEl("div", { className: "details-description" },
+      createEl("h3", {}, "Description"),
+      createEl("p", { className: a.description ? "details-desc-text" : "details-desc-empty" },
+        a.description || "No description provided."
+      )
+    ),
+    createEl("div", { className: "btn-group details-actions" },
+      createEl("button", {
+        className: isCompleted ? "btn-secondary" : "primary",
+        onClick: () => {
+          a.status = a.status === 'Pending' ? 'Completed' : 'Pending';
+          navigate('details');
+        }
+      }, isCompleted ? 'Mark Pending' : 'Mark Completed'),
+      createEl("button", {
+        className: "btn-secondary",
+        onClick: () => navigate('list')
+      }, "Back")
+    )
   );
   $id("root").appendChild(container);
   renderBottomNav("details");
 }
 
 function renderCalendar() {
-  // Very simple month view: list assignments grouped by date
-  const container = createEl("div", {},
-    createEl("h2", {}, "Calendar"),
-    ...[...new Set(assignments.map(a=>a.due))].sort().map(date =>
-      createEl("div", { className: "card" },
-        createEl("div", { className: "title" }, date),
-        ...assignments.filter(a=>a.due===date).map(a =>
-          createEl("div", { onClick:()=>{selectedAssignment=a;navigate('details');}, style:"cursor:pointer" }, `${a.title} (${a.subject})`)
-        )
-      )
-    )
+  const dates = [...new Set(assignments.map(a => a.due))].sort();
+
+  const header = createEl("div", { className: "calendar-header" },
+    createEl("h2", { className: "calendar-title" }, "Calendar"),
+    createEl("p", { className: "calendar-subtitle" }, "View your upcoming and completed deadlines grouped by due date.")
   );
+
+  const content = dates.length
+    ? createEl("div", { className: "calendar-groups" },
+        ...dates.map(date => {
+          const dayAssignments = assignments.filter(a => a.due === date);
+          return createEl("div", { className: "card calendar-group-card" },
+            createEl("div", { className: "calendar-date-header" },
+              createEl("h3", { className: "calendar-date-heading" }, date),
+              createEl("span", { className: "calendar-count" }, `${dayAssignments.length} ${dayAssignments.length === 1 ? "task" : "tasks"}`)
+            ),
+            createEl("div", { className: "calendar-items" },
+              ...dayAssignments.map(a => {
+                const statusClass = a.status === "Completed" ? "status-completed" : "status-pending";
+                return createEl("div", {
+                  className: "calendar-item",
+                  onClick: () => { selectedAssignment = a; navigate('details'); }
+                },
+                  createEl("div", { className: "calendar-item-info" },
+                    createEl("div", { className: "calendar-item-title" }, a.title),
+                    createEl("div", { className: "calendar-item-subject" }, a.subject)
+                  ),
+                  createEl("span", { className: `status-badge ${statusClass}` }, a.status)
+                );
+              })
+            )
+          );
+        })
+      )
+    : createEl("div", { className: "card empty-state" }, "No scheduled assignments yet. Add an assignment to see it on your calendar.");
+
+  const container = createEl("div", { className: "calendar-screen" }, header, content);
   $id("root").appendChild(container);
   renderBottomNav("calendar");
 }
 
 function renderProfile() {
-  const container = createEl("div", {},
-    createEl("h2", {}, "Profile"),
-    createEl("div", {}, "Name: Riya Patel"),
-    createEl("div", {}, "Email: r.patel@example.com"),
-    createEl("div", {}, "Course: B.Sc. Computer Science"),
-    createEl("button", { onClick: () => navigate('login') }, "Logout")
+  const container = createEl("div", { className: "card profile-card" },
+    createEl("div", { className: "profile-header" },
+      createEl("div", { className: "profile-avatar", "aria-hidden": "true" }, "RP"),
+      createEl("div", { className: "profile-heading" },
+        createEl("h2", { className: "profile-title" }, "Riya Patel"),
+        createEl("p", { className: "profile-subtitle" }, "Student Profile")
+      )
+    ),
+    createEl("div", { className: "profile-info-grid" },
+      createEl("div", { className: "profile-info-item" },
+        createEl("span", { className: "profile-info-label" }, "Name"),
+        createEl("span", { className: "profile-info-value" }, "Riya Patel")
+      ),
+      createEl("div", { className: "profile-info-item" },
+        createEl("span", { className: "profile-info-label" }, "Email"),
+        createEl("span", { className: "profile-info-value" }, "r.patel@example.com")
+      ),
+      createEl("div", { className: "profile-info-item" },
+        createEl("span", { className: "profile-info-label" }, "Course"),
+        createEl("span", { className: "profile-info-value" }, "B.Sc. Computer Science")
+      )
+    ),
+    createEl("div", { className: "profile-actions" },
+      createEl("button", {
+        className: "btn-danger profile-logout",
+        onClick: () => navigate('login')
+      }, "Logout")
+    )
   );
   $id("root").appendChild(container);
   renderBottomNav("profile");
 }
 
 function renderBottomNav(active) {
-  const nav = createEl("div", { className: "bottom-nav" },
-    createEl("button", { onClick: () => navigate('dashboard'), className: active==='dashboard'?'active':'' }, "Home"),
-    createEl("button", { onClick: () => navigate('list'), className: active==='list'?'active':'' }, "List"),
-    createEl("button", { onClick: () => navigate('add'), className: active==='add'?'active':'' }, "Add"),
-    createEl("button", { onClick: () => navigate('calendar'), className: active==='calendar'?'active':'' }, "Calendar"),
-    createEl("button", { onClick: () => navigate('profile'), className: active==='profile'?'active':'' }, "Profile")
+  const items = [
+    { key: "dashboard", label: "Home" },
+    { key: "list", label: "List" },
+    { key: "add", label: "Add" },
+    { key: "calendar", label: "Calendar" },
+    { key: "profile", label: "Profile" }
+  ];
+  const nav = createEl("nav", { className: "bottom-nav", "aria-label": "Primary navigation" },
+    ...items.map(item => {
+      const attrs = {
+        onClick: () => navigate(item.key),
+        className: active === item.key ? "active" : ""
+      };
+      if (active === item.key) attrs["aria-current"] = "page";
+      return createEl("button", attrs, item.label);
+    })
   );
   $id("root").appendChild(nav);
 }
@@ -224,6 +477,9 @@ function renderBottomNav(active) {
 function navigate(screen) {
   currentScreen = screen;
   clearRoot();
+  if (typeof window !== "undefined" && window.scrollTo) {
+    window.scrollTo(0, 0);
+  }
   switch(screen) {
     case 'login': renderLogin(); break;
     case 'dashboard': renderDashboard(); break;
